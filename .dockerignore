@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!dermatology.data
+!src
+!app
+**/__pycache__

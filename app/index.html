@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erythemato-Squamous Classifier</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 880px; margin: 0 auto; padding: 24px 16px; }
+  form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 16px; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  select, input { width: 72px; flex: none; padding: 3px; }
+  button { grid-column: 1 / -1; padding: 10px; font-size: 1rem; cursor: pointer; }
+  .warn { border-left: 4px solid #d97706; padding-left: 10px; }
+  .bar { height: 8px; background: #2563eb; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Erythemato-Squamous Disease Classifier</h1>
+<p class="warn">Research demo only. Not a medical diagnosis.</p>
+<p>Grade each finding 0 (absent) to 3 (largest amount). Family history is 0 or 1. Age may be left blank.</p>
+<form id="form"></form>
+<section id="result" aria-live="polite"></section>
+<script>
+const form = document.getElementById("form");
+const result = document.getElementById("result");
+
+fetch("model").then(r => r.json()).then(info => {
+  for (const name of info.features) {
+    const label = document.createElement("label");
+    label.append(name.replaceAll("_", " "));
+    let input;
+    if (name === "age") {
+      input = Object.assign(document.createElement("input"), { type: "number", min: 1, max: 120 });
+    } else {
+      input = document.createElement("select");
+      for (let v = 0; v <= (name === "family_history" ? 1 : 3); v++) input.add(new Option(v, v));
+    }
+    input.name = name;
+    label.append(input);
+    form.append(label);
+  }
+  const button = document.createElement("button");
+  button.textContent = "Predict";
+  form.append(button);
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const body = {};
+  for (const [key, value] of new FormData(form)) body[key] = value === "" ? null : Number(value);
+  const response = await fetch("predict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json();
+  result.replaceChildren();
+  const heading = document.createElement("h2");
+  heading.textContent = response.ok ? data.disease : "Check the input values";
+  result.append(heading);
+  for (const [disease, p] of Object.entries(data.probabilities || {})) {
+    const row = document.createElement("div");
+    row.textContent = `${disease}: ${(p * 100).toFixed(1)}%`;
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    bar.style.width = `${p * 100}%`;
+    result.append(row, bar);
+  }
+  heading.scrollIntoView({ behavior: "smooth" });
+});
+</script>
+</body>
+</html>

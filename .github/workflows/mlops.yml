@@ -1,0 +1,64 @@
+name: mlops
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  train-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Train (fails if the quality gate is not met)
+        run: python -m src.train
+        env:
+          GIT_SHA: ${{ github.sha }}
+      - run: python -m pytest -q
+      - name: Show results
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat reports/classification_report.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-and-reports
+          path: |
+            models/
+            reports/
+            mlflow.db
+
+  docker:
+    needs: train-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --build-arg GIT_SHA=${{ github.sha }} -t app .
+      - name: Smoke test
+        run: |
+          docker run -d --name app -p 8000:8000 app
+          curl --fail --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8000/health
+      - name: Publish image to GHCR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in latest "$GITHUB_SHA"; do
+            docker tag app "$image:$tag"
+            docker push "$image:$tag"
+          done
