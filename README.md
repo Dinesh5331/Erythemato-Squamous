@@ -42,9 +42,6 @@ and pityriasis rosea.
 - The model is chosen by cross-validation, not by comparing test scores.
 - Hyperparameters still come from the notebook grid searches, which used the
   SMOTE-resampled training set.
-- `train_dataset.xls` and `test_dataset.xls` are CSV files despite their
-  extension. They and `best_model.pkl` are kept as the original artifacts; the
-  pipeline does not use `best_model.pkl`.
 
 ## Run
 

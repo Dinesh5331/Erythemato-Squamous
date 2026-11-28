@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from src.data import FEATURES, ROOT, TARGET, load_raw, split, validate
+from src.data import FEATURES, ROOT, load_raw, split, validate
 
 
 def test_raw_data_shape():
@@ -18,13 +18,11 @@ def test_validation_rejects_bad_grade():
         validate(df)
 
 
-def test_split_matches_committed_test_set():
-    # test_dataset.xls is a CSV file despite its extension.
-    saved = pd.read_csv(ROOT / "test_dataset.xls")
-    _, X_test, _, y_test = split(load_raw())
-    columns = [c for c in saved.columns if c not in (TARGET, "age")]
-    assert (X_test[columns].values == saved[columns].values).all()
-    assert (y_test.values == saved[TARGET].values).all()
+def test_split_is_stratified_and_repeatable():
+    X_train, X_test, _, y_test = split(load_raw())
+    assert (len(X_train), len(X_test)) == (292, 74)
+    assert y_test.value_counts().sort_index().tolist() == [23, 12, 15, 10, 10, 4]
+    assert X_test.index.equals(split(load_raw())[1].index)
 
 
 @pytest.fixture(scope="module")
